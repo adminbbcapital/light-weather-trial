@@ -56,5 +56,7 @@
   "ГПВ 2.1": 1
  },
  "init": true,
- "reminders": []
+ "reminders": [
+  "2026-12-13 ГПВ 2.1 210-360 start"
+ ]
 }
