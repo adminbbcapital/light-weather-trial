@@ -219,6 +219,13 @@ def merge(slots, ts):
     return out
 
 
+def rank(t):
+    """Пріоритет типу: менше = суворіше. Невідомі — після відомих відключень,
+    але перед «можливими», щоб не загубитися."""
+    order = {"SURE_OFF": 0, "OFF": 1, "PROBABLY_OFF": 3, "POSSIBLE_OUTAGE": 4}
+    return order.get(t, 2)
+
+
 def build_days(active, timeseries, watched):
     ts = build_ts(timeseries)
     days = {}
@@ -226,7 +233,12 @@ def build_days(active, timeseries, watched):
         start = datetime.fromisoformat(sch["from"].replace("Z", "+00:00")).astimezone(TZ)
         by_q = {}
         for x in sch["series"]:
-            by_q.setdefault(x["outage_queue_id"], {})[x["time_series_id"]] = x["type"]
+            # В одному пів-годинному слоті буває кілька типів (напр. OFF і POSSIBLE_OUTAGE):
+            # беремо найсуворіший, як показує сайт.
+            slot = by_q.setdefault(x["outage_queue_id"], {})
+            old = slot.get(x["time_series_id"])
+            if old is None or rank(x["type"]) < rank(old):
+                slot[x["time_series_id"]] = x["type"]
         days[start.strftime("%Y-%m-%d")] = {
             w["label"]: merge(by_q.get(w["id"], {}), ts) for w in watched
         }

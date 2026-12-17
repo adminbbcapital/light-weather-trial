@@ -1,24 +1,27 @@
 name: debug-api (тимчасово)
 on: workflow_dispatch
 jobs:
-  dump:
+  send:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Сирі дані API
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q pillow
+      - name: Надіслати уточнений графік на 18.12
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
         run: |
           python3 - <<'PY'
-          import json, outage_bot as ob
-          from collections import Counter
-          act = ob.get_json("/api/v2/schedule/active")
-          print("SCHEDULES:", len(act))
-          for s in act:
-              keys = {k: v for k, v in s.items() if k != "series"}
-              qs = [x for x in s["series"] if x["outage_queue_id"] == 16]
-              print("SCH", json.dumps(keys, ensure_ascii=False))
-              print("   types(all):", dict(Counter(x["type"] for x in s["series"])))
-              print("   queue16:", sorted((x["time_series_id"], x["type"]) for x in qs))
-              print("   sample:", json.dumps(s["series"][:2], ensure_ascii=False))
-          q = ob.get_json("/api/outage-queue/by-type/3")
-          print("Q3:", json.dumps([x for x in q if x["name"] in ("2.1",)], ensure_ascii=False))
+          import outage_bot as ob
+          data = ob.fetch_all()
+          watched = ob.watched_queues(data["queues"])
+          days = ob.build_days(data["active"], data["timeseries"], watched)
+          ints = days["2026-12-18"]["ГПВ 2.1"]
+          print(ints)
+          text = ("🔄 <b>Уточнений графік на завтра</b>\n" + ob.day_block("2026-12-18", "ГПВ 2.1", ints)
+                  + "\n<i>Попереднє повідомлення про графік на 18 грудня було неповним.</i>")
+          ob.notify([{"text": text, "image": ("2026-12-18", "ГПВ 2.1", ints)}], ob.chat_list("TG_CHAT_ID"))
           PY

@@ -75,23 +75,78 @@
    "ГПВ 2.1": [
     [
      0,
-     240,
+     120,
      "POSSIBLE_OUTAGE"
+    ],
+    [
+     120,
+     150,
+     "PROBABLY_OFF"
+    ],
+    [
+     150,
+     210,
+     "OFF"
+    ],
+    [
+     210,
+     240,
+     "PROBABLY_OFF"
     ],
     [
      360,
-     600,
+     480,
      "POSSIBLE_OUTAGE"
+    ],
+    [
+     480,
+     510,
+     "PROBABLY_OFF"
+    ],
+    [
+     510,
+     570,
+     "OFF"
+    ],
+    [
+     570,
+     600,
+     "PROBABLY_OFF"
     ],
     [
      720,
-     960,
+     840,
      "POSSIBLE_OUTAGE"
     ],
     [
+     840,
+     870,
+     "PROBABLY_OFF"
+    ],
+    [
+     870,
+     930,
+     "OFF"
+    ],
+    [
+     930,
+     960,
+     "PROBABLY_OFF"
+    ],
+    [
      1080,
+     1110,
+     "PROBABLY_OFF"
+    ],
+    [
+     1110,
+     1290,
+     "OFF"
+    ],
+    [
+     1290,
      1320,
-     "POSSIBLE_OUTAGE"
+     "PROBABLY_OFF"
     ]
    ]
   }
