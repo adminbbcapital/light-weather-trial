@@ -69,11 +69,36 @@
      "PROBABLY_OFF"
     ]
    ]
+  },
+  "2026-12-18": {
+   "ГАВ 10(Р)": [],
+   "ГПВ 2.1": [
+    [
+     0,
+     240,
+     "POSSIBLE_OUTAGE"
+    ],
+    [
+     360,
+     600,
+     "POSSIBLE_OUTAGE"
+    ],
+    [
+     720,
+     960,
+     "POSSIBLE_OUTAGE"
+    ],
+    [
+     1080,
+     1320,
+     "POSSIBLE_OUTAGE"
+    ]
+   ]
   }
  },
  "enabled": {
   "ГАВ 10(Р)": 0,
-  "ГПВ 2.1": 1
+  "ГПВ 2.1": 0
  },
  "init": true,
  "reminders": [
