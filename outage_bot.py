@@ -42,12 +42,18 @@ GROUP_NAMES = {3: "ГПВ", 1: "ГАВ", 2: "СГАВ"}  # type_id на сайт
 
 # Позначення станів клітинок розкладу. Якщо значення на сайті трактуються інакше,
 # змініть лише цей словник.
+# Назви як у легенді сайту: жовтий = «Електропостачання можливе»,
+# білий = «Відключення можливе». Кольори для картинки див. у schedule_image.py.
 LABELS = {
     "SURE_OFF": ("⛔", "Точно без світла"),
-    "OFF": ("🔴", "Відключення за графіком"),
-    "PROBABLY_OFF": ("🟡", "Можливе відключення"),
+    "OFF": ("🔴", "Відключення"),
+    "POSSIBLE_OUTAGE": ("⚪", "Відключення можливе"),
+    "PROBABLY_OFF": ("🟡", "Електропостачання можливе"),
 }
+TYPE_ORDER = ["SURE_OFF", "OFF", "POSSIBLE_OUTAGE", "PROBABLY_OFF"]
 OFF_TYPES = ("OFF", "SURE_OFF")
+POSSIBLE_TYPES = ("POSSIBLE_OUTAGE",)
+ANY_OFF = OFF_TYPES + POSSIBLE_TYPES
 REMIND_BEFORE = 15  # за скільки хвилин до відключення за графіком попереджати
 
 WEEKDAYS = ["понеділок", "вівторок", "середа", "четвер", "пʼятниця", "субота", "неділя"]
@@ -94,17 +100,65 @@ def send_telegram(token, chat_id, text):
         return json.load(r)
 
 
+def send_photo(token, chat_id, photo, caption):
+    """photo: PNG (bytes) або file_id уже завантаженого фото. Повертає file_id."""
+    url = f"https://api.telegram.org/bot{token}/sendPhoto"
+    if isinstance(photo, str):
+        body = json.dumps({"chat_id": chat_id, "photo": photo, "caption": caption,
+                           "parse_mode": "HTML"}).encode()
+        headers = {"Content-Type": "application/json"}
+    else:
+        boundary = "----outagebot" + str(time.time_ns())
+        parts = []
+        for k, v in (("chat_id", chat_id), ("caption", caption), ("parse_mode", "HTML")):
+            parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="grafik.png"\r\n'
+                     'Content-Type: image/png\r\n\r\n'.encode() + photo + b"\r\n")
+        parts.append(f"--{boundary}--\r\n".encode())
+        body = b"".join(parts)
+        headers = {"Content-Type": f"multipart/form-data; boundary={boundary}"}
+    req = urllib.request.Request(url, data=body, headers=headers)
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.load(r)["result"]["photo"][-1]["file_id"]
+
+
+def make_image(day):
+    """PNG з графіком або None, якщо Pillow недоступний чи щось пішло не так."""
+    try:
+        import schedule_image
+        return schedule_image.render(*day)
+    except Exception as e:
+        print("Картинку графіка не зроблено:", e, file=sys.stderr)
+        return None
+
+
+def msg_text(m):
+    return m["text"] if isinstance(m, dict) else m
+
+
 def chat_list(var):
     return [c.strip() for c in (os.getenv(var) or "").split(",") if c.strip()]
 
 
 def notify(texts, chats):
+    """texts: рядки або {"text": ..., "image": (дата, черга, інтервали)} — тоді
+    надсилається картинка графіка з текстом у підписі."""
     token = os.getenv("TG_TOKEN")
-    for text in texts:
+    for m in texts:
+        text = msg_text(m)
+        png = make_image(m["image"]) if isinstance(m, dict) and m.get("image") else None
         if os.getenv("DRY_RUN") or not token:
-            print(text, "\n" + "-" * 40)
+            print(("[картинка графіка]\n" if png else "") + text, "\n" + "-" * 40)
             continue
+        file_id = None
         for n, chat in enumerate(chats, 1):
+            if png and len(text) <= 1024:
+                try:
+                    file_id = send_photo(token, chat, file_id or png, text)
+                    print(f"Надіслано картинку отримувачу {n} з {len(chats)}")
+                    continue
+                except Exception as e:
+                    print("Картинку не надіслано, шлю текстом:", e, file=sys.stderr)
             send_telegram(token, chat, text)
             print(f"Надіслано отримувачу {n} з {len(chats)}")  # id не друкуємо: логи публічні
 
@@ -192,11 +246,11 @@ def fmt_dur(m):
     return f"{h} год" if h else f"{mm} хв"
 
 
-def off_blocks(ints):
-    """Зливає сусідні інтервали відключень (OFF і SURE_OFF) в один блок."""
+def off_blocks(ints, types=OFF_TYPES):
+    """Зливає сусідні інтервали заданих типів (за замовчуванням OFF і SURE_OFF) в блоки."""
     blocks = []
     for s, e, t in ints:
-        if t not in OFF_TYPES:
+        if t not in types:
             continue
         if blocks and blocks[-1][1] == s:
             blocks[-1][1] = e
@@ -209,27 +263,38 @@ def blocks_text(blocks):
     return ", ".join(f"{fmt_time(s)}–{fmt_time(e)}" for s, e in blocks)
 
 
+def type_lines(ints):
+    """Рядки «іконка назва: 10:00–12:00, ...» за типами (невідомі типи теж показуємо)."""
+    present = [t for t in TYPE_ORDER if any(x[2] == t for x in ints)]
+    present += sorted({x[2] for x in ints if x[2] not in TYPE_ORDER})
+    out = []
+    for typ in present:
+        icon, name = LABELS.get(typ, ("❔", typ))
+        out.append(f"{icon} {name}: " + ", ".join(
+            f"{fmt_time(s)}–{fmt_time(e)}" for s, e, t in ints if t == typ))
+    return out
+
+
 def day_block(date_str, label, ints):
     d = datetime.strptime(date_str, "%Y-%m-%d")
     lines = [f"📅 <b>{d.day} {MONTHS[d.month - 1]}, {WEEKDAYS[d.weekday()]}</b> · черга {label}"]
     if not ints:
         lines.append("🟢 Відключень не заплановано")
         return "\n".join(lines)
-    for typ in ("SURE_OFF", "OFF", "PROBABLY_OFF"):
-        part = [(s, e) for s, e, t in ints if t == typ]
-        if part:
-            icon, name = LABELS[typ]
-            lines.append(f"{icon} {name}: " + ", ".join(f"{fmt_time(s)}–{fmt_time(e)}" for s, e in part))
+    lines += type_lines(ints)
     total = sum(e - s for s, e, t in ints if t in OFF_TYPES)
     if total:
         lines.append(f"⏱ Без світла приблизно {fmt_dur(total)}")
+    possible = sum(e - s for s, e, t in ints if t in POSSIBLE_TYPES)
+    if possible:
+        lines.append(f"⏱ Можливо без світла до {fmt_dur(possible)}")
     return "\n".join(lines)
 
 
 def current_end(ints, now):
     """До котрої години триває відключення, яке йде зараз за розкладом."""
     nm = now.hour * 60 + now.minute
-    for s, e in off_blocks(ints):
+    for s, e in off_blocks(ints, ANY_OFF):
         if s <= nm < e:
             return e
     return None
@@ -285,9 +350,13 @@ def process(data, state, now):
                     prev = ""
                 else:
                     head = "🔄 <b>Графік змінено</b>"
-                    ob = off_blocks(old)
-                    prev = "\n↩️ Було: " + (blocks_text(ob) if ob else "відключень не було")
-                msgs.append(head + "\n" + day_block(date, label, new) + prev)
+                    was = type_lines(old)
+                    prev = "\n↩️ <i>Було:</i> " + ("; ".join(was) if was else "відключень не було")
+                text = head + "\n" + day_block(date, label, new) + prev
+                if w["group"] == "ГПВ":
+                    msgs.append({"text": text, "image": (date, label, new)})
+                else:
+                    msgs.append(text)
         # 2) увімкнення / завершення відключення
         old_enabled = state.get("enabled", {})
         just_on = set()
@@ -301,7 +370,7 @@ def process(data, state, now):
                 ints = days.get(today, {}).get(label, [])
                 end = current_end(ints, now)
                 nm = now.hour * 60 + now.minute
-                nxt = next(((s, e) for s, e in off_blocks(ints) if s > nm), None)
+                nxt = next(((s, e) for s, e in off_blocks(ints, ANY_OFF) if s > nm), None)
                 if end:
                     text += f"\n⏳ Орієнтовно до {fmt_time(end)}"
                 elif nxt:
@@ -335,6 +404,7 @@ def schedule_reminders(watched, today_days, today, now, sent, just_on=()):
             continue
         label = w["label"]
         ints = today_days.get(label, [])
+        out += possible_reminders(label, ints, today, nm, sent, just_on)
         for s, e in off_blocks(ints):
             key = f"{today} {label} {s}-{e}"
             if (0 < s and s - REMIND_BEFORE <= nm < s and key + " start" not in sent):
@@ -348,11 +418,31 @@ def schedule_reminders(watched, today_days, today, now, sent, just_on=()):
                         "Світло має з’явитися найближчим часом.")
                 prob = next((pe for ps, pe, t in ints if ps == e and t == "PROBABLY_OFF"), None)
                 if prob:
-                    text += f"\n🟡 До {fmt_time(prob)} ще можливе відключення."
-                nxt = next(((ns, ne) for ns, ne in off_blocks(ints) if ns > e), None)
+                    text += f"\n🟡 До {fmt_time(prob)} — електропостачання можливе (можливі перерви)."
+                nxt = next(((ns, ne) for ns, ne in off_blocks(ints, ANY_OFF) if ns > e), None)
                 if nxt:
                     text += f"\n📅 Наступне за графіком: {fmt_time(nxt[0])}–{fmt_time(nxt[1])}"
                 out.append(text)
+    return out
+
+
+def possible_reminders(label, ints, today, nm, sent, just_on=()):
+    """Те саме для білих клітинок «Відключення можливе»."""
+    out = []
+    for s, e in off_blocks(ints, POSSIBLE_TYPES):
+        key = f"{today} {label} p{s}-{e}"
+        if 0 < s and s - REMIND_BEFORE <= nm < s and key + " start" not in sent:
+            sent.append(key + " start")
+            if label not in just_on:
+                out.append(f"⏰ <b>З {fmt_time(s)} можливе відключення світла</b> · черга {label}\n"
+                           f"До {fmt_time(e)}. Про всяк випадок зарядіть телефон 🔋")
+        if e < 1440 and e <= nm < e + 30 and key + " end" not in sent:
+            sent.append(key + " end")
+            text = f"🟢 <b>О {fmt_time(e)} закінчився час можливого відключення</b> · черга {label}"
+            nxt = next(((ns, ne) for ns, ne in off_blocks(ints, ANY_OFF) if ns > e), None)
+            if nxt:
+                text += f"\n📅 Наступне: {fmt_time(nxt[0])}–{fmt_time(nxt[1])}"
+            out.append(text)
     return out
 
 
@@ -410,12 +500,19 @@ def run_once():
 
     msgs, new_state = process(data, state, now)
 
-    if os.getenv("SEND_STATUS") and not any(m.startswith("✅") for m in msgs):
+    if os.getenv("SEND_STATUS") and not any(msg_text(m).startswith("✅") for m in msgs):
         watched = watched_queues(data["queues"])
         days = build_days(data["active"], data["timeseries"], watched)
         today = now.strftime("%Y-%m-%d")
         msgs.append(status_message(watched, {d: v for d, v in days.items() if d >= today},
                                    today, "ℹ️ <b>Поточний стан</b>"))
+        # для ручної перевірки — ще й картинки графіків
+        for date in sorted(d for d in days if d >= today):
+            for w in watched:
+                ints = days[date].get(w["label"], [])
+                if w["group"] == "ГПВ" and ints:
+                    msgs.append({"text": f"📊 Графік на {date[8:]}.{date[5:7]} · черга {w['label']}",
+                                 "image": (date, w["label"], ints)})
 
     notify(msgs, chats)
 
@@ -463,7 +560,7 @@ def demo():
         msgs, state = process(demo_data(ver), state, now)
         print(f"\n===== {title} =====")
         for m in msgs:
-            print(m, "\n" + "-" * 40)
+            print(msg_text(m), "\n" + "-" * 40)
 
 
 def main():
@@ -480,7 +577,7 @@ def main():
         data = fetch_all()
         now = datetime.now(TZ)
         msgs, _ = process(data, None, now)
-        print("\n".join(msgs))
+        print("\n".join(msg_text(m) for m in msgs))
         return 0
     if "--loop" in args:
         interval = int(args[args.index("--loop") + 1])

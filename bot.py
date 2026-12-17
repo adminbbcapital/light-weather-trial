@@ -136,12 +136,9 @@ def light_info(data, now):
             lines.append(f"🟢 {head}: відключень не заплановано")
             continue
         lines.append(f"{head}:")
-        for typ in ("SURE_OFF", "OFF", "PROBABLY_OFF"):
-            part = [(s, e) for s, e, t in ints if t == typ]
-            if part:
-                icon, name = ob.LABELS[typ]
-                lines.append(f"      {icon} {name}: "
-                             + ", ".join(f"{ob.fmt_time(s)}–{ob.fmt_time(e)}" for s, e in part))
+        lines += [f"      {x}" for x in ob.type_lines(ints)]
+        if any(t in ob.POSSIBLE_TYPES for s, e, t in ints):
+            has_off = True
         total = sum(e - s for s, e, t in ints if t in ob.OFF_TYPES)
         if total:
             has_off = True

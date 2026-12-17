@@ -32,6 +32,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Встановити Pillow (картинки графіка)
+        run: pip install -q pillow || echo "Pillow не встановився — графіки підуть текстом"
       - name: Перевірити відключення
         run: python outage_bot.py
         env:
@@ -74,6 +76,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Встановити Pillow (картинки графіка)
+        run: pip install -q pillow || echo "Pillow не встановився — графіки підуть текстом"
       - name: Цикл перевірок
         run: |
           git config user.name "outage-bot"
