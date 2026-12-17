@@ -1,0 +1,24 @@
+name: debug-api (тимчасово)
+on: workflow_dispatch
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Сирі дані API
+        run: |
+          python3 - <<'PY'
+          import json, outage_bot as ob
+          from collections import Counter
+          act = ob.get_json("/api/v2/schedule/active")
+          print("SCHEDULES:", len(act))
+          for s in act:
+              keys = {k: v for k, v in s.items() if k != "series"}
+              qs = [x for x in s["series"] if x["outage_queue_id"] == 16]
+              print("SCH", json.dumps(keys, ensure_ascii=False))
+              print("   types(all):", dict(Counter(x["type"] for x in s["series"])))
+              print("   queue16:", sorted((x["time_series_id"], x["type"]) for x in qs))
+              print("   sample:", json.dumps(s["series"][:2], ensure_ascii=False))
+          q = ob.get_json("/api/outage-queue/by-type/3")
+          print("Q3:", json.dumps([x for x in q if x["name"] in ("2.1",)], ensure_ascii=False))
+          PY
