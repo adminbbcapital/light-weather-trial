@@ -15,13 +15,18 @@
     ],
     [
      150,
-     210,
+     180,
      "OFF"
+    ],
+    [
+     180,
+     210,
+     "PROBABLY_OFF"
     ],
     [
      210,
      240,
-     "PROBABLY_OFF"
+     "POSSIBLE_OUTAGE"
     ],
     [
      360,
