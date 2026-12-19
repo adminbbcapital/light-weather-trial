@@ -5,26 +5,11 @@
    "ГПВ 2.1": [
     [
      120,
-     240,
+     360,
      "POSSIBLE_OUTAGE"
     ],
     [
      480,
-     510,
-     "PROBABLY_OFF"
-    ],
-    [
-     510,
-     570,
-     "OFF"
-    ],
-    [
-     570,
-     600,
-     "PROBABLY_OFF"
-    ],
-    [
-     600,
      720,
      "POSSIBLE_OUTAGE"
     ],
