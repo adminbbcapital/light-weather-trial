@@ -9,21 +9,6 @@
      "POSSIBLE_OUTAGE"
     ],
     [
-     240,
-     270,
-     "PROBABLY_OFF"
-    ],
-    [
-     270,
-     330,
-     "OFF"
-    ],
-    [
-     330,
-     360,
-     "PROBABLY_OFF"
-    ],
-    [
      480,
      510,
      "PROBABLY_OFF"
