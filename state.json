@@ -15,23 +15,8 @@
     ],
     [
      720,
-     840,
-     "POSSIBLE_OUTAGE"
-    ],
-    [
-     840,
-     870,
-     "PROBABLY_OFF"
-    ],
-    [
-     870,
-     930,
-     "OFF"
-    ],
-    [
-     930,
      960,
-     "PROBABLY_OFF"
+     "POSSIBLE_OUTAGE"
     ],
     [
      1080,
