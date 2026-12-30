@@ -30,6 +30,21 @@
     ],
     [
      720,
+     750,
+     "PROBABLY_OFF"
+    ],
+    [
+     750,
+     810,
+     "SURE_OFF"
+    ],
+    [
+     810,
+     840,
+     "PROBABLY_OFF"
+    ],
+    [
+     840,
      960,
      "POSSIBLE_OUTAGE"
     ],
