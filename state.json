@@ -45,13 +45,13 @@
     ],
     [
      1080,
-     1200,
-     "POSSIBLE_OUTAGE"
+     1110,
+     "PROBABLY_OFF"
     ],
     [
-     1200,
+     1110,
      1230,
-     "PROBABLY_OFF"
+     "SURE_OFF"
     ],
     [
      1230,
